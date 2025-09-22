@@ -8,7 +8,9 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-
+import https from 'https';
+import http from 'http';
+import fs from 'fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -16,21 +18,23 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: "http://localhost:5173",
+    origin: "https://casualhorizons.com:3008",
     methods: ["GET", "POST"]
   }
 });
 
 const JWT_SECRET = 'cozi-family-secret-key';
-const PORT = 3001;
+const PORT = 3008;
 
 // Middleware
 app.use(cors({
-  origin: 'http://localhost:5173',
+  origin: 'https://casualhorizons.com:3008',
   credentials: true
 }));
 app.use(express.json());
 app.use('/uploads', express.static(join(__dirname, 'uploads')));
+const distPath = join(__dirname, "..", "dist");
+app.use(express.static(distPath));
 
 // File upload configuration
 const storage = multer.diskStorage({
@@ -655,7 +659,24 @@ io.on('connection', (socket) => {
     console.log('User disconnected:', socket.id);
   });
 });
-
-server.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+app.get(/^\/(?!api).*/, (req, res) => {
+  res.sendFile(join(distPath, "index.html"));
 });
+
+const dev = (process.env.DEVMODE || false)
+if (dev == 'false') {
+  // 👨‍💻 Local HTTP dev server
+  http.createServer(app).listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 Dev server running at http://localhost:${PORT}`);
+  });
+} else {
+  // 🔐 Production HTTPS server using Let's Encrypt certs
+  const httpsOptions = {
+    key: fs.readFileSync('/etc/letsencrypt/live/casualhorizons.com/privkey.pem'),
+    cert: fs.readFileSync('/etc/letsencrypt/live/casualhorizons.com/fullchain.pem')
+  };
+
+  https.createServer(httpsOptions, app).listen(PORT, '0.0.0.0', () => {
+    console.log(`🌐 HTTPS Backend Server running at https://assets.casualhorizons.com:${PORT}`);
+  });
+}
